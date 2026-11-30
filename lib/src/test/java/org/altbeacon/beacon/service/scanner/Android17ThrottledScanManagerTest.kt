@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import org.altbeacon.beacon.BeaconManager
 import org.altbeacon.beacon.Settings
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +32,7 @@ class Android17ThrottledScanManagerTest {
     private lateinit var manager: Android17ThrottledScanManager
     private lateinit var mockPackageManager: PackageManager
     private lateinit var mockBluetoothAdapter: BluetoothAdapter
+    private var originalSdkInt = 0
 
     @Before
     fun setUp() {
@@ -44,12 +46,30 @@ class Android17ThrottledScanManagerTest {
         `when`(bluetoothManager.adapter).thenReturn(mockBluetoothAdapter)
 
         manager = Android17ThrottledScanManager(context)
-        
+        originalSdkInt = Build.VERSION.SDK_INT
+
         // Reset BeaconManager settings
         BeaconManager.getInstanceForApplication(context).apply {
             setScannerInSameProcess(true)
             adjustSettings(Settings())
         }
+    }
+
+    // BeaconManager is a singleton, so a foreground service a test turns on would stay on for the next
+    @After
+    fun tearDown() {
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", originalSdkInt)
+        BeaconManager.getInstanceForApplication(context).apply {
+            revertSettings()
+            disableForegroundServiceScanning()
+        }
+    }
+
+    // The tests compile against the BluetoothAdapter of the android-test jar (Android 4.1), which has
+    // no batch scan API, and run on Robolectric's, which has it, so the call is stubbed by reflection
+    private fun stubBatchScanSupported() {
+        val method = BluetoothAdapter::class.java.getMethod("isOffloadedScanBatchingSupported")
+        `when`(method.invoke(mockBluetoothAdapter)).thenReturn(true)
     }
 
     @Test
@@ -68,16 +88,73 @@ class Android17ThrottledScanManagerTest {
     @Test
     fun testIsAndroid17BatchScanNeeded_TrueWhenSupported() {
         ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 37)
-        
+
         val beaconManager = BeaconManager.getInstanceForApplication(context)
         val mockNotification = mock(android.app.Notification::class.java)
         beaconManager.adjustSettings(Settings(
-            scanStrategy = Settings.ForegroundServiceScanStrategy(mockNotification, 1)
+            scanStrategy = Settings.ForegroundServiceScanStrategy(mockNotification, 1),
+            // ON skips the check for Google's Bluetooth module, whose API 33 call this SDK level lacks
+            android17BatchScanMode = Settings.Android17BatchScanMode.ON
         ))
+        stubBatchScanSupported()
 
-        // We can't easily verify the 'true' case if isOffloadedScanBatchingSupported is not on classpath
-        // Mock Google Bluetooth package
-        `when`(mockPackageManager.getPackageInfo(eq("com.google.android.bluetooth"), anyInt())).thenReturn(mock(android.content.pm.PackageInfo::class.java))
+        assertTrue(manager.isAndroid17BatchScanNeeded(true))
+    }
+
+    @Test
+    fun testIsAndroid17BatchScanNeeded_FalseOnScreen() {
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 37)
+        BeaconManager.getInstanceForApplication(context).adjustSettings(Settings(
+            scanStrategy = Settings.ForegroundServiceScanStrategy(mock(android.app.Notification::class.java), 1),
+            android17BatchScanMode = Settings.Android17BatchScanMode.ON
+        ))
+        stubBatchScanSupported()
+
+        assertFalse(manager.isAndroid17BatchScanNeeded(false))
+    }
+
+    @Test
+    fun testIsAndroid17BatchScanNeeded_TrueWithScanStrategyAndNoNotification() {
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 37)
+        val beaconManager = BeaconManager.getInstanceForApplication(context)
+        beaconManager.adjustSettings(Settings(
+            scanStrategy = Settings.ForegroundServiceScanStrategy(mock(android.app.Notification::class.java), 1),
+            android17BatchScanMode = Settings.Android17BatchScanMode.ON
+        ))
+        // The scan strategy stays in the settings without its notification, as with an optional one
+        beaconManager.disableForegroundServiceScanning()
+        stubBatchScanSupported()
+
+        assertTrue(manager.isAndroid17BatchScanNeeded(true))
+    }
+
+    @Test
+    fun testIsAndroid17BatchScanNeeded_TrueWithEnableForegroundServiceScanning() {
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 37)
+        val beaconManager = BeaconManager.getInstanceForApplication(context)
+        beaconManager.adjustSettings(Settings(android17BatchScanMode = Settings.Android17BatchScanMode.ON))
+        // The older API leaves the scan strategy in the settings as it was
+        beaconManager.enableForegroundServiceScanning(mock(android.app.Notification::class.java), 1)
+        assertFalse(beaconManager.activeSettings.scanStrategy is Settings.ForegroundServiceScanStrategy)
+        stubBatchScanSupported()
+
+        assertTrue(manager.isAndroid17BatchScanNeeded(true))
+    }
+
+    @Test
+    fun testResetGapTracking_NewBatchScanDoesNotCountTheGapBeforeIt() {
+        manager.setBatchScanStarted(true)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(2))
+        val result1 = mock(ScanResult::class.java)
+        `when`(result1.timestampNanos).thenReturn(1000L * 1000000L)
+        manager.restartBatchScanAfterGap(listOf(result1), true)
+
+        // A new batch scan whose first result comes 39 s after the old scan's last one
+        manager.resetGapTracking()
+        val result2 = mock(ScanResult::class.java)
+        `when`(result2.timestampNanos).thenReturn(40000L * 1000000L)
+
+        assertFalse(manager.restartBatchScanAfterGap(listOf(result2), true))
     }
 
     @Test

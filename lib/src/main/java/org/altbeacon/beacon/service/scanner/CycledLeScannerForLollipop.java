@@ -11,23 +11,20 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.ParcelUuid;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import androidx.annotation.MainThread;
-import androidx.annotation.RequiresApi;
 import androidx.annotation.WorkerThread;
 
 import org.altbeacon.beacon.BeaconManager;
-import org.altbeacon.beacon.Settings;
 import org.altbeacon.beacon.logging.LogManager;
 import org.altbeacon.beacon.service.DetectionTracker;
 import org.altbeacon.bluetooth.BluetoothCrashResolver;
 import org.altbeacon.bluetooth.BluetoothMedic;
+
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @TargetApi(21)
@@ -45,6 +42,7 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
     private boolean mScanningStarted = false;
     private final Android17ThrottledScanManager mAndroid17ScanManager;
 
+    // Fetches the results the Bluetooth chip has stored for the batch scan, every second
     private final Runnable mFlushBatchScan = new Runnable() {
         @WorkerThread
         @Override
@@ -217,7 +215,7 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
             // Off screen, so with filters
             filters = new ScanFilterUtils().createScanFiltersForBeaconParsers(
                     mBeaconManager.getBeaconParsers());
-            mAndroid17ScanManager.setBatchScanStarted(true);
+            mAndroid17ScanManager.resetGapTracking();
         } else {
             LogManager.d(TAG, "starting a scan in SCAN_MODE_LOW_LATENCY");
             settings = (new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)).build();
@@ -262,6 +260,25 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
         if (settings != null) {
             postStartLeScan(filters, settings);
         }
+    }
+
+    /*
+     * Android's Bluetooth stack applies no scan timeout to a batch scan, so it runs on without the
+     * restart every few minutes.  Restarting it would also risk the stack bug described at
+     * Android17ThrottledScanManager.restartBatchScanAfterGap: on a Pixel 9 the chip refused the
+     * new parameters after 2 of 26 such restarts, and delivered nothing for 10 to 20 s.
+     */
+    @Override
+    protected boolean isScanTimeoutExempt() {
+        return mAndroid17ScanManager.isBatchScanStarted();
+    }
+
+    @MainThread
+    public void stop() {
+        super.stop();
+        LogManager.d(TAG, "unregistering ScreenOffReceiver as we stop the cycled scanner");
+        // Catch the exception in case it has not been registered
+        try { mContext.getApplicationContext().unregisterReceiver(mScreenOffReceiver); } catch (IllegalArgumentException e) {}
     }
 
     @Override

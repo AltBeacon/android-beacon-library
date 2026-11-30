@@ -31,6 +31,7 @@ import java.util.List;
 public class CycledLeScannerForLollipop extends CycledLeScanner {
     private static final String TAG = "CycledLeScannerForLollipop";
     private static final long BACKGROUND_L_SCAN_DETECTION_PERIOD_MILLIS = 10000l;
+
     private BluetoothLeScanner mScanner;
     private ScanCallback leScanCallback;
     private long mBackgroundLScanStartTime = 0l;
@@ -39,11 +40,36 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
     private final BeaconManager mBeaconManager;
     private final PowerManager mPowerManager;
     private boolean mScanningStarted = false;
+    private final Android17ThrottledScanManager mAndroid17ScanManager;
+
+    // Fetches the results the Bluetooth chip has stored for the batch scan, every second
+    private final Runnable mFlushBatchScan = new Runnable() {
+        @WorkerThread
+        @Override
+        public void run() {
+            final BluetoothLeScanner scanner = getScanner();
+            if (scanner == null) {
+                return;
+            }
+            if (mAndroid17ScanManager.isBatchScanStarted()) {
+                LogManager.d(TAG, "Flushing batch scan results");
+                try {
+                    scanner.flushPendingScanResults(getNewLeScanCallback());
+                } catch (SecurityException e) {
+                    LogManager.e(TAG, "Cannot flush scan results.  Security Exception", e);
+                } catch (IllegalStateException e) {
+                    LogManager.w(TAG, "Cannot flush scan results. Bluetooth may be turned off.");
+                }
+                mScanHandler.postDelayed(this, Android17ThrottledScanManager.BATCH_FLUSH_INTERVAL_MILLIS);
+            }
+        }
+    };
 
     public CycledLeScannerForLollipop(Context context, long scanPeriod, long betweenScanPeriod, boolean backgroundFlag, CycledLeScanCallback cycledLeScanCallback, BluetoothCrashResolver crashResolver) {
         super(context, scanPeriod, betweenScanPeriod, backgroundFlag, cycledLeScanCallback, crashResolver);
         mBeaconManager = BeaconManager.getInstanceForApplication(mContext);
         mPowerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        mAndroid17ScanManager = new Android17ThrottledScanManager(context);
     }
 
     @Override
@@ -181,6 +207,15 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
             settings = (new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)).build();
             filters = new ScanFilterUtils().createScanFiltersForBeaconParsers(
                           mBeaconManager.getBeaconParsers());
+        } else if (mAndroid17ScanManager.isAndroid17BatchScanNeeded(mBackgroundFlag)) {
+            LogManager.d(TAG, "starting a batch scan in SCAN_MODE_LOW_POWER for Android 17's scan allowance");
+            settings = (new ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                    .setReportDelay(Android17ThrottledScanManager.BATCH_REPORT_DELAY_MILLIS)).build();
+            // Off screen, so with filters
+            filters = new ScanFilterUtils().createScanFiltersForBeaconParsers(
+                    mBeaconManager.getBeaconParsers());
+            mAndroid17ScanManager.resetGapTracking();
         } else {
             LogManager.d(TAG, "starting a scan in SCAN_MODE_LOW_LATENCY");
             settings = (new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)).build();
@@ -227,6 +262,17 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
         }
     }
 
+    /*
+     * Android's Bluetooth stack applies no scan timeout to a batch scan, so it runs on without the
+     * restart every few minutes.  Restarting it would also risk the stack bug described at
+     * Android17ThrottledScanManager.restartBatchScanAfterGap: on a Pixel 9 the chip refused the
+     * new parameters after 2 of 26 such restarts, and delivered nothing for 10 to 20 s.
+     */
+    @Override
+    protected boolean isScanTimeoutExempt() {
+        return mAndroid17ScanManager.isBatchScanStarted();
+    }
+
     @MainThread
     public void stop() {
         super.stop();
@@ -258,9 +304,14 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
                         LogManager.d(TAG, "Scanning already started stopping to avoid start failure.");
                         scanner.stopScan(scanCallback);
                         mScanningStarted = false;
+                        mAndroid17ScanManager.setBatchScanStarted(false);
                     }
                     scanner.startScan(filters, settings, scanCallback);
                     mScanningStarted = true;
+                    if (settings.getReportDelayMillis() > 0) {
+                        mAndroid17ScanManager.setBatchScanStarted(true);
+                        mScanHandler.postDelayed(mFlushBatchScan, Android17ThrottledScanManager.BATCH_FLUSH_INTERVAL_MILLIS);
+                    }
                 } catch (IllegalStateException e) {
                     LogManager.w(TAG, "Cannot start scan. Bluetooth may be turned off.");
                 } catch (NullPointerException npe) {
@@ -294,6 +345,7 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
                 try {
                     LogManager.d(TAG, "Stopping LE scan on scan handler");
                     mScanningStarted = false;
+                    mAndroid17ScanManager.setBatchScanStarted(false);
                     scanner.stopScan(scanCallback);
                 } catch (IllegalStateException e) {
                     LogManager.w(TAG, "Cannot stop scan. Bluetooth may be turned off.");
@@ -377,6 +429,10 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
                     if (mBackgroundLScanStartTime > 0) {
                         LogManager.d(TAG, "got a filtered batch scan result in the background.");
                     }
+                    if (mAndroid17ScanManager.restartBatchScanAfterGap(results, mMainScanCycleActive)) {
+                        stopScan();
+                        startScan();
+                    }
                 }
 
                 @MainThread
@@ -426,6 +482,9 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
         public void onReceive(Context context, Intent intent) {
             if (!mMainScanCycleActive) {
                 LogManager.d(TAG, "Screen has gone off while outside the main scan cycle.  We will do nothing.");
+            }
+            else if (mAndroid17ScanManager.isBatchScanStarted()) {
+                LogManager.d(TAG, "Screen has gone off during a batch scan, which already has non-empty filters.  We will do nothing.");
             }
             else {
                 LogManager.d(TAG, "Screen has gone off while using a wildcard scan filter.  Restarting scanner with non-empty filters.");

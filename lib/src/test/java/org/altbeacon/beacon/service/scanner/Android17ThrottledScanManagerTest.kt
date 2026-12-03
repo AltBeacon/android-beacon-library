@@ -118,7 +118,7 @@ class Android17ThrottledScanManagerTest {
         ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 37)
         val beaconManager = BeaconManager.getInstanceForApplication(context)
         beaconManager.adjustSettings(Settings(
-            scanStrategy = Settings.ForegroundServiceScanStrategy(1),
+            scanStrategy = Settings.ForegroundServiceScanStrategy(Settings.ForegroundServiceScanStrategy.NotificationSource.NEW, 1),
             android17BatchScanMode = Settings.Android17BatchScanMode.ON
         ))
         stubBatchScanSupported()

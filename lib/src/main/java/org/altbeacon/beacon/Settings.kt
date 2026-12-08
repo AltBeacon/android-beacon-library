@@ -347,9 +347,7 @@ data class Settings(
         val notificationSource: NotificationSource,
         val notification: Notification? = null,
         val notificationId: Int): ScanStrategy {
-        /**
-         * @Deprecated use [ForegroundServiceScanStrategy(NotificationSource.NEW, Notification, Int)]
-         */
+        @Deprecated("use ForegroundServiceScanStrategy(NotificationSource.NEW, Notification, Int)")
         constructor(notification: Notification, notificationId: Int) :
                 this(NotificationSource.NEW, notification, notificationId)
         constructor(notificationSource: NotificationSource, notificationId: Int) :
@@ -361,19 +359,20 @@ data class Settings(
              * IllegalStateException if a notification with the provided if is not actively
              * displayed at the time the library scanning service startsForegroundServiceStrategy
              */
-            ANOTHER_SERVICE_OR_EXCEPTION,
+            EXISTING_NOTIFICATION_OR_EXCEPTION,
             /**
              * Uses the notification with the id provided to the ForegroundServiceScanStrategy that
              * is already displayed by another application-created foreground service, if possible.
              * If a notification with the provided id is not actively displayed at the time the
              * library scanning service starts, the library creates and a displays a simple
              * fallback notification. This fallback notification will have the app name as the title
-             * and "Scanning for beacons" message.
              */
-            ANOTHER_SERVICE_OR_FALLBACK,
+            EXISTING_NOTIFICATION_OR_FALLBACK,
             /** Uses the notification and id provided to the ForegroundServiceScanStrategy whose
              *  instance has already been constructed but not yet displayed by the system.  The
-             *  library will  display the notification when the scanning service is started.
+             *  library will display the notification when the scanning service is started.  If
+             *  null is passed as the notification, the library will create and display a simple
+             *  notification with the app name as the title.
              */
             NEW
         }
@@ -385,7 +384,8 @@ data class Settings(
             val otherForegroundServiceScanStrategy =  other as? ForegroundServiceScanStrategy
             if (otherForegroundServiceScanStrategy != null) {
                 return (this.notificationId == otherForegroundServiceScanStrategy.notificationId &&
-                        this.androidLScanningDisabled == otherForegroundServiceScanStrategy.androidLScanningDisabled)
+                        this.androidLScanningDisabled == otherForegroundServiceScanStrategy.androidLScanningDisabled &&
+                        this.notificationSource == otherForegroundServiceScanStrategy.notificationSource)
             }
             return false
         }

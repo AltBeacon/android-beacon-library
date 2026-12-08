@@ -287,9 +287,9 @@ public class BeaconService extends Service {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
             if (notification == null ||
                     notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.
-                            ANOTHER_SERVICE_OR_FALLBACK ||
+                            EXISTING_NOTIFICATION_OR_FALLBACK ||
                     notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.
-                            ANOTHER_SERVICE_OR_EXCEPTION) {
+                            EXISTING_NOTIFICATION_OR_EXCEPTION) {
                 LogManager.i(TAG, "Attempting to start foreground service with " +
                         "pre-existing notification id "+notificationId);
                 notification = getForegroundServiceNotificationWithoutOwn(notificationId,
@@ -336,7 +336,7 @@ public class BeaconService extends Service {
         }
         LogManager.i(TAG, "Settings.ForegroundServiceScanStrategy.NotificationSource is "+
                 notificationSource);
-        if (notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.ANOTHER_SERVICE_OR_EXCEPTION) {
+        if (notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.EXISTING_NOTIFICATION_OR_EXCEPTION) {
             throw new IllegalStateException("Fatal Error: The expected foreground service " +
                     "notification with id "+notificationId+" is not active.  To prevent a crash " +
                     "do not use ForegroundServiceScanStrategy with " +

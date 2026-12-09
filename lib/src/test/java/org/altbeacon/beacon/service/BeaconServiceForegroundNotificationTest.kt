@@ -70,7 +70,16 @@ class BeaconServiceForegroundNotificationTest {
 
     @Test
     fun foregroundServiceScanStrategyNeedsNoNotification() {
-        Settings.ForegroundServiceScanStrategy(NOTIFICATION_ID).configure(beaconManager)
+        Settings.ForegroundServiceScanStrategy(Settings.ForegroundServiceScanStrategy.NotificationSource.EXISTING_NOTIFICATION_OR_FALLBACK, NOTIFICATION_ID).configure(beaconManager)
+        assertTrue(beaconManager.isForegroundServiceScanningEnabled)
+        assertNull(beaconManager.foregroundServiceNotification)
+        assertEquals(NOTIFICATION_ID, beaconManager.foregroundServiceNotificationId)
+    }
+
+    @Test
+    fun foregroundServiceScanStrategyCanBeConfiguredForException() {
+        Settings.ForegroundServiceScanStrategy(Settings.ForegroundServiceScanStrategy.NotificationSource.EXISTING_NOTIFICATION_OR_EXCEPTION, NOTIFICATION_ID).configure(beaconManager)
+        assertEquals(Settings.ForegroundServiceScanStrategy.NotificationSource.EXISTING_NOTIFICATION_OR_EXCEPTION, beaconManager.foregroundServiceScanningNotificationSource)
         assertTrue(beaconManager.isForegroundServiceScanningEnabled)
         assertNull(beaconManager.foregroundServiceNotification)
         assertEquals(NOTIFICATION_ID, beaconManager.foregroundServiceNotificationId)

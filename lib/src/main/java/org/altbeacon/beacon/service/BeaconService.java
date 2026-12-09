@@ -57,6 +57,7 @@ import org.altbeacon.beacon.BeaconParser;
 import org.altbeacon.beacon.BuildConfig;
 import org.altbeacon.beacon.R;
 import org.altbeacon.beacon.Region;
+import org.altbeacon.beacon.Settings;
 import org.altbeacon.beacon.logging.LogManager;
 import org.altbeacon.beacon.service.scanner.CycledLeScanCallback;
 import org.altbeacon.beacon.startup.StartupBroadcastReceiver;
@@ -220,6 +221,7 @@ public class BeaconService extends Service {
 
         BeaconManager beaconManager = BeaconManager.getInstanceForApplication(getApplicationContext());
         beaconManager.setScannerInSameProcess(true);
+        LogManager.i(TAG, "Starting beacon service with logging for foreground service changes");
         if (beaconManager.isMainProcess()) {
             LogManager.i(TAG, "beaconService version %s is starting up on the main process", BuildConfig.VERSION_NAME);
             // if we are on the main process, we use local broadcast notifications to deliver results.
@@ -279,13 +281,26 @@ public class BeaconService extends Service {
                 .getForegroundServiceNotification();
         int notificationId = beaconManager
                 .getForegroundServiceNotificationId();
-        if (beaconManager.isForegroundServiceScanningEnabled() &&
+        Settings.ForegroundServiceScanStrategy.NotificationSource notificationSource =
+                beaconManager.getForegroundServiceScanningNotificationSource();
+        if (notificationSource != null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-            if (notification == null) {
-                notification = getForegroundServiceNotificationWithoutOwn(notificationId);
+            if (notification == null ||
+                    notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.
+                            EXISTING_NOTIFICATION_OR_FALLBACK ||
+                    notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.
+                            EXISTING_NOTIFICATION_OR_EXCEPTION) {
+                LogManager.i(TAG, "Attempting to start foreground service with " +
+                        "pre-existing notification id "+notificationId);
+                notification = getForegroundServiceNotificationWithoutOwn(notificationId,
+                        notificationSource);
+            }
+            else {
+                LogManager.i(TAG, "Attempting to start foreground service with " +
+                        "new notification and notification id "+notificationId);
             }
             try {
-                LogManager.d(TAG, "Upgrading service to foreground service with notificationId" + notificationId);
+                LogManager.d(TAG, "Upgrading service to foreground service with notificationId " + notificationId);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     this.startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
                 }
@@ -307,16 +322,30 @@ public class BeaconService extends Service {
      */
     @RequiresApi(Build.VERSION_CODES.JELLY_BEAN)
     @SuppressWarnings("deprecation")
-    private Notification getForegroundServiceNotificationWithoutOwn(int notificationId) {
+    private Notification getForegroundServiceNotificationWithoutOwn(int notificationId, Settings.ForegroundServiceScanStrategy.NotificationSource notificationSource) {
         NotificationManager notificationManager =
                 (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             for (StatusBarNotification shown : notificationManager.getActiveNotifications()) {
                 if (shown.getId() == notificationId) {
+                    LogManager.i(TAG, "Successfully found active notification with id "+
+                            notificationId);
                     return shown.getNotification();
                 }
             }
         }
+        LogManager.i(TAG, "Settings.ForegroundServiceScanStrategy.NotificationSource is "+
+                notificationSource);
+        if (notificationSource == Settings.ForegroundServiceScanStrategy.NotificationSource.EXISTING_NOTIFICATION_OR_EXCEPTION) {
+            throw new IllegalStateException("Fatal Error: The expected foreground service " +
+                    "notification with id "+notificationId+" is not active.  To prevent a crash " +
+                    "do not use ForegroundServiceScanStrategy with " +
+                    "NotificationSource.ANOTHER_SERVICE_OR_EXCEPTION");
+        }
+        LogManager.w(TAG, "The expected foreground service notification with id "+
+                notificationId+" is not currently active.  Showing a fallback notification since " +
+                "NotificationSource."+notificationSource+" has been configured.");
+
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (notificationManager.getNotificationChannel(FOREGROUND_SERVICE_CHANNEL_ID) == null) {

@@ -321,20 +321,71 @@ data class Settings(
         }
     }
     /**
-     * Scans in a foreground service.  Without a notification, see
-     * [BeaconManager.enableForegroundServiceScanning].
+     * Configures the library to use a foreground service for bacon scanning.  This allows nearly
+     * constant scanning on most Android versions to get around background limits, and displays an
+     * icon to the user to indicate that the app is doing something in the background, even on
+     * Android 8+.  This will disable the user of the JobScheduler on Android 8 to do scans.  Note
+     * that this strategy does not by itself enable constant scanning.  The scan intervals will work
+     * as normal and must be configured to specific values depending on how often you wish to scan.
+     *
+     * @see #setForegroundScanPeriod(long)
+     * @see #setForegroundBetweenScanPeriod(long)
+     *
+     * The notification displays a message to the user about why the app is scanning in the
+     * background.  It must include an icon that will be displayed in the top bar whenever the
+     * scanning service is running.  Without a notification, the scanning service shares the
+     * notification the app already shows with notificationId, for example the one of its own
+     * foreground service, or else shows a fallback notification with the app's name and icon.
+     * Android shows a foreground service's notification shortly after the service starts, so to
+     * share the notification of a service that starts at the same time, pass that notification.
+     *
+     * If the BeaconService is configured to run in a different process, this call will have no
+     * effect.
+     *
      */
-    class ForegroundServiceScanStrategy(val notification: Notification?, val notificationId: Int): ScanStrategy {
-        constructor(notificationId: Int) : this(null, notificationId)
+    class ForegroundServiceScanStrategy(
+        val notificationSource: NotificationSource,
+        val notification: Notification? = null,
+        val notificationId: Int): ScanStrategy {
+        @Deprecated("use ForegroundServiceScanStrategy(NotificationSource.NEW, Notification, Int)")
+        constructor(notification: Notification, notificationId: Int) :
+                this(NotificationSource.NEW, notification, notificationId)
+        constructor(notificationSource: NotificationSource, notificationId: Int) :
+                this(notificationSource, null, notificationId)
+        enum class NotificationSource {
+            /**
+             * Uses the notification with the provided id that is already displayed by another
+             * application-created foreground service. Caution: the library will throw an
+             * IllegalStateException if a notification with the provided if is not actively
+             * displayed at the time the library scanning service startsForegroundServiceStrategy
+             */
+            EXISTING_NOTIFICATION_OR_EXCEPTION,
+            /**
+             * Uses the notification with the id provided to the ForegroundServiceScanStrategy that
+             * is already displayed by another application-created foreground service, if possible.
+             * If a notification with the provided id is not actively displayed at the time the
+             * library scanning service starts, the library creates and a displays a simple
+             * fallback notification. This fallback notification will have the app name as the title
+             */
+            EXISTING_NOTIFICATION_OR_FALLBACK,
+            /** Uses the notification and id provided to the ForegroundServiceScanStrategy whose
+             *  instance has already been constructed but not yet displayed by the system.  The
+             *  library will display the notification when the scanning service is started.  If
+             *  null is passed as the notification, the library will create and display a simple
+             *  notification with the app name as the title.
+             */
+            NEW
+        }
         var androidLScanningDisabled = true
         override fun clone(): ForegroundServiceScanStrategy {
-           return ForegroundServiceScanStrategy(notification, notificationId)
+           return ForegroundServiceScanStrategy(notificationSource, notification, notificationId)
         }
         override fun equals(other: Any?): Boolean {
             val otherForegroundServiceScanStrategy =  other as? ForegroundServiceScanStrategy
             if (otherForegroundServiceScanStrategy != null) {
                 return (this.notificationId == otherForegroundServiceScanStrategy.notificationId &&
-                        this.androidLScanningDisabled == otherForegroundServiceScanStrategy.androidLScanningDisabled)
+                        this.androidLScanningDisabled == otherForegroundServiceScanStrategy.androidLScanningDisabled &&
+                        this.notificationSource == otherForegroundServiceScanStrategy.notificationSource)
             }
             return false
         }
@@ -345,7 +396,7 @@ data class Settings(
         override fun configure(beaconManager: BeaconManager) {
             beaconManager.setEnableScheduledScanJobs(false)
             beaconManager.setIntentScanningStrategyEnabled(false)
-            beaconManager.enableForegroundServiceScanning(notification, notificationId)
+            beaconManager.enableForegroundServiceScanning(notificationSource, notification, notificationId)
         }
 
         override fun compareTo(other: ScanStrategy): Int {

@@ -1,4 +1,13 @@
-### 2.21.2 /2026-01-15
+### 2.22.0 / 2026-12-09
+
+- New ForegroundServiceStrategy Settings API (#1300, David G. Young)
+- Make the foreground service notification optional (#1256, Edip Toplan)
+- Scan off screen with a low power batch scan on Android 17 (#1257, Edip Toplan)
+- Check BLUETOOTH_SCAN, not BLUETOOTH and BLUETOOTH_ADMIN, on Android 12+ (#1255, Edip Toplan)
+- Read requestedPermissionsFlags as nullable (#1254, Edip Toplan)
+- Restart long running scans before the 5 minute OS scan timeout (#1253, Eren Tüfekçi)
+
+### 2.21.2 / 2026-01-15
 
 - Fix broken setDistanceModelUpdateUrl method (#1246, David G. Young)
 - Fix broken staet foreground service on Android 15 (#1247, David G. Young)

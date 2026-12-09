@@ -1,4 +1,4 @@
-### 2.22.0-beta1 / 2026-12-03
+### 2.22.0 / 2026-12-09
 
 - New ForegroundServiceStrategy Settings API (#1300, David G. Young)
 - Make the foreground service notification optional (#1256, Edip Toplan)

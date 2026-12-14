@@ -168,7 +168,12 @@ public abstract class CycledLeScanner {
         LogManager.d(TAG, "Set scan periods called with %s, %s Background mode must have changed.",
                 scanPeriod, betweenScanPeriod);
         if (mBackgroundFlag != backgroundFlag) {
-            mRestartNeeded = true;
+            if (isRestartNeededForBackgroundChange(backgroundFlag)) {
+                mRestartNeeded = true;
+            } else {
+                // A restart would be one more scan start towards Android's limit, for nothing
+                LogManager.d(TAG, "Background mode changed, the running scan stays as it is.");
+            }
         }
         mBackgroundFlag = backgroundFlag;
         mScanPeriod = scanPeriod;
@@ -387,6 +392,14 @@ public abstract class CycledLeScanner {
                                         "We will stop in "+(ANDROID_N_MIN_SCAN_CYCLE_MILLIS-(now-mLastScanCycleStartTime))+" millisconds.");
                                 mScanningLeftOn = true;
                             }
+                            else if (ScanStartLimiter.getDelayMillis(now + mBetweenScanPeriod) > 0) {
+                                // A stopped scan could not start again at the next cycle, so it would
+                                // stay off for longer than the between scan period
+                                LogManager.d(TAG, "Not stopping scan because Android would refuse to" +
+                                        " start the next one: it allows " + ScanStartLimiter.MAX_STARTS +
+                                        " scan starts in " + ScanStartLimiter.WINDOW_MILLIS + " milliseconds.");
+                                mScanningLeftOn = true;
+                            }
                             else {
                                 try {
                                     LogManager.d(TAG, "stopping bluetooth le scan");
@@ -576,6 +589,14 @@ public abstract class CycledLeScanner {
             }
         }
         return false;
+    }
+
+    /**
+     * @param backgroundFlag the background mode the scanner switches to
+     * @return true if the running scan has to start again with other settings in that mode
+     */
+    protected boolean isRestartNeededForBackgroundChange(boolean backgroundFlag) {
+        return true;
     }
 
     /**

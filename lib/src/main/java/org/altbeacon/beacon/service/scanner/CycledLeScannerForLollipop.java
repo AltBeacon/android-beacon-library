@@ -273,6 +273,16 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
         return mAndroid17ScanManager.isBatchScanStarted();
     }
 
+    /*
+     * The main scan is the same in both modes, except for the batch scan for Android 17's scan
+     * allowance, which only runs in background mode.
+     */
+    @Override
+    protected boolean isRestartNeededForBackgroundChange(boolean backgroundFlag) {
+        return mAndroid17ScanManager.isAndroid17BatchScanNeeded(backgroundFlag) !=
+                mAndroid17ScanManager.isAndroid17BatchScanNeeded(mBackgroundFlag);
+    }
+
     @MainThread
     public void stop() {
         super.stop();
@@ -295,7 +305,14 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
         }
         final ScanCallback scanCallback = getNewLeScanCallback();
         mScanHandler.removeCallbacksAndMessages(null);
-        mScanHandler.post(new Runnable() {
+        // A start Android would refuse, without telling, waits until Android allows it.  The scan
+        // that runs goes on until then.
+        long delayMillis = ScanStartLimiter.getDelayMillis();
+        if (delayMillis > 0) {
+            LogManager.d(TAG, "Starting the scan in %s ms: Android allows %s scan starts in %s ms.",
+                    delayMillis, ScanStartLimiter.MAX_STARTS, ScanStartLimiter.WINDOW_MILLIS);
+        }
+        mScanHandler.postDelayed(new Runnable() {
             @WorkerThread
             @Override
             public void run() {
@@ -307,6 +324,7 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
                         mAndroid17ScanManager.setBatchScanStarted(false);
                     }
                     scanner.startScan(filters, settings, scanCallback);
+                    ScanStartLimiter.recordStart();
                     mScanningStarted = true;
                     if (settings.getReportDelayMillis() > 0) {
                         mAndroid17ScanManager.setBatchScanStarted(true);
@@ -323,7 +341,7 @@ public class CycledLeScannerForLollipop extends CycledLeScanner {
                 }
 
             }
-        });
+        }, delayMillis);
     }
 
     private void postStopLeScan() {

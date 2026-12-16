@@ -84,6 +84,8 @@ public class BeaconService extends Service {
     private BluetoothCrashResolver bluetoothCrashResolver;
     private ScanHelper mScanHelper;
     private BeaconLocalBroadcastProcessor mBeaconNotificationProcessor;
+    // Whether a client is bound, on the main thread
+    private boolean mBound = false;
 
     /*
      * The scan period is how long we wait between restarting the BLE advertisement scans
@@ -388,6 +390,17 @@ public class BeaconService extends Service {
                         :
                         "starting with intent " + intent.toString()
         );
+        if (intent == null && !mBound && mScanHelper.getRangedRegionState().isEmpty() &&
+                mScanHelper.getMonitoringStatus().regionsCount() == 0) {
+            // Android started the service again after it stopped the app's process, e.g. when the
+            // user revoked a permission.  Android shows its last foreground service notification
+            // again, which no client would ever remove, so it goes with the service: Android
+            // removes it when the service stops.  An app that starts the service right away keeps
+            // it running, and in the foreground.
+            LogManager.i(TAG, "Started again by Android with nothing to scan for, stopping");
+            this.stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         return super.onStartCommand(intent, flags, startId);
     }
 
@@ -398,6 +411,7 @@ public class BeaconService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         LogManager.i(TAG, "binding");
+        mBound = true;
         return mMessenger.getBinder();
     }
 
@@ -405,6 +419,7 @@ public class BeaconService extends Service {
     @Override
     public boolean onUnbind(Intent intent) {
         LogManager.i(TAG, "unbinding so destroying self");
+        mBound = false;
         this.stopForeground(true);
         this.stopSelf();
         return false;

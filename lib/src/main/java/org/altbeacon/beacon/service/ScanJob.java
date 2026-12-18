@@ -267,7 +267,19 @@ public class ScanJob extends JobService {
                     return false;
                 }
             }
-            mScanHelper = scanHelper;
+            synchronized (ScanJob.this) {
+                // Android calls onStartJob again on this instance, with no onStopJob before, when the job is
+                // scheduled again while it runs. Stop the scan of the ScanHelper replaced here: nothing else could.
+                if (mInitialized && mScanHelper != null) {
+                    LogManager.d(TAG, "Stopping the scan of the ScanHelper that this job start replaces");
+                    if (mScanHelper.getCycledScanner() != null) {
+                        mScanHelper.getCycledScanner().stop();
+                        mScanHelper.getCycledScanner().destroy();
+                    }
+                    mScanHelper.terminateThreads();
+                }
+                mScanHelper = scanHelper;
+            }
         }
         else {
             return false;

@@ -30,6 +30,7 @@ import org.altbeacon.beacon.service.scanner.CycledLeScanCallback;
 import org.altbeacon.beacon.service.scanner.CycledLeScanner;
 import org.altbeacon.beacon.service.scanner.NonBeaconLeScanCallback;
 import org.altbeacon.beacon.service.scanner.ScanFilterUtils;
+import org.altbeacon.beacon.service.scanner.ScanStartLimiter;
 import org.altbeacon.beacon.startup.StartupBroadcastReceiver;
 import org.altbeacon.bluetooth.BluetoothCrashResolver;
 
@@ -212,6 +213,7 @@ class ScanHelper {
                     if (result != 0) {
                         LogManager.e(TAG, "Failed to start background scan on Android O.  Code: " + result);
                     } else {
+                        ScanStartLimiter.recordStart();
                         LogManager.d(TAG, "Started passive beacon scan");
                     }
                 } else {

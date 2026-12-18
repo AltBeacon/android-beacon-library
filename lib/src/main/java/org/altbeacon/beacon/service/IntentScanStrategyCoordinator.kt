@@ -17,6 +17,7 @@ import org.altbeacon.beacon.BeaconManager
 import org.altbeacon.beacon.Region
 import org.altbeacon.beacon.distance.ModelSpecificDistanceCalculator
 import org.altbeacon.beacon.logging.LogManager
+import org.altbeacon.beacon.service.scanner.ScanStartLimiter
 import java.util.*
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -263,6 +264,7 @@ class IntentScanStrategyCoordinator(val context: Context) {
 
                         try {
                             scanner.startScan(callback)
+                            ScanStartLimiter.recordStart()
                             while (!beaconDetected) {
                                 LogManager.d(TAG, "Waiting for beacon detection...")
                                 try {

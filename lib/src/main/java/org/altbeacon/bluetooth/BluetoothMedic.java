@@ -32,6 +32,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import java.util.List;
 import org.altbeacon.beacon.logging.LogManager;
+import org.altbeacon.beacon.service.scanner.ScanStartLimiter;
 
 /**
  *
@@ -271,6 +272,7 @@ public class BluetoothMedic {
             if(scanner != null) {
                 try {
                     scanner.startScan(callback);
+                    ScanStartLimiter.recordStart();
                     while (this.mScanTestResult == null) {
                         LogManager.d(TAG, "Waiting for scan test to complete...");
 

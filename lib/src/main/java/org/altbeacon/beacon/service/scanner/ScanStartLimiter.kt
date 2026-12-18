@@ -11,9 +11,12 @@ import androidx.annotation.VisibleForTesting
  * in the last 30 seconds.  It only logs "App '...' is scanning too frequently": the app gets no
  * error, and the scan delivers nothing until it is started again.  The library starts a scan for
  * each scan cycle, for a change to or from background mode, before the scan timeout, and each time
- * the app starts ranging or monitoring after stopping them all, so a few quick switches between
- * foreground and background reach the limit.  The scanner counts each of its starts here, and a
- * start over the limit waits until Android allows it.
+ * the app starts ranging or monitoring after stopping them all.  A scan job also starts a
+ * background scan each time it stops scanning, so with scan jobs each switch to the background and
+ * back takes two starts.  A few quick switches between foreground and background reach the limit.
+ * Every scan the library starts is counted here: the scan cycles, the background scans, the
+ * Bluetooth Medic scan test and the backup scan of the intent scan strategy.  A scan cycle start
+ * over the limit waits until Android allows it.
  *
  * The count is kept for the process: Android's limit is per app, so scans started by another
  * process of the app are not counted.

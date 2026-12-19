@@ -1,7 +1,10 @@
-### 2.22.1-beta1 / 2026-12-19
+### 2.22.1-beta2 / 2026-12-19
 
 - Stop the scan of the ScanHelper that a new scan job start replaces (#1264, Edip Toplan)
 - Count every scan start against Android's scan start limit (#1263, Edip Toplan)
+- Stop BeaconService when Android restarts it with nothing to scan for (#1262, Edip Toplan)
+- Keep scan starts under Android's limit of 5 in 30 seconds (#1261, Edip Toplan)
+
 
 ### 2.22.0 / 2026-12-09
 

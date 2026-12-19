@@ -1,3 +1,8 @@
+### 2.22.1-beta1 / 2026-12-19
+
+- Stop the scan of the ScanHelper that a new scan job start replaces (#1264, Edip Toplan)
+- Count every scan start against Android's scan start limit (#1263, Edip Toplan)
+
 ### 2.22.0 / 2026-12-09
 
 - New ForegroundServiceStrategy Settings API (#1300, David G. Young)
